@@ -1,0 +1,10 @@
+<resources>
+    <string name="app_name">Resume Analyzer</string>
+    <string name="network_error_title">Connection Unavailable</string>
+    <string name="network_error_default_message">Unable to load the Resume Analyzer web application. Please check your internet connection and try again.</string>
+    <string name="action_retry">Retry</string>
+    <string name="exit_dialog_title">Exit Resume Analyzer?</string>
+    <string name="exit_dialog_message">Are you sure you want to close the application?</string>
+    <string name="exit_dialog_confirm">Exit</string>
+    <string name="exit_dialog_stay">Stay</string>
+</resources>

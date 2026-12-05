@@ -1,0 +1,6 @@
+{
+  "name": "Resume Analyzer",
+  "description": "Resume Analyzer and Job Matching System with explainable skill-gap analysis, React web app, Flask REST API, SQL Server database, and Android WebView app.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

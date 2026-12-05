@@ -1,0 +1,122 @@
+{
+  "info": {
+    "name": "Resume Analyzer & Job Matching - Phase 3 API",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://127.0.0.1:5000" },
+    { "key": "seeker_token", "value": "" },
+    { "key": "admin_token", "value": "" }
+  ],
+  "item": [
+    {
+      "name": "Health Check",
+      "request": {
+        "method": "GET",
+        "url": "{{base_url}}/api/v1/health"
+      }
+    },
+    {
+      "name": "Auth - Register Job Seeker",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{base_url}}/api/v1/auth/register",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"full_name\": \"Jane Doe\",\n  \"email\": \"jane@example.com\",\n  \"mobile_number\": \"+919876543210\",\n  \"password\": \"Password@123\",\n  \"confirm_password\": \"Password@123\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Auth - Login",
+      "request": {
+        "method": "POST",
+        "header": [{ "key": "Content-Type", "value": "application/json" }],
+        "url": "{{base_url}}/api/v1/auth/login",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"email\": \"jane@example.com\",\n  \"password\": \"Password@123\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Auth - Me",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{seeker_token}}" }],
+        "url": "{{base_url}}/api/v1/auth/me"
+      }
+    },
+    {
+      "name": "Profile - Get Own Profile",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{seeker_token}}" }],
+        "url": "{{base_url}}/api/v1/profile"
+      }
+    },
+    {
+      "name": "Profile - Update Profile",
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{seeker_token}}" }
+        ],
+        "url": "{{base_url}}/api/v1/profile",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"full_name\": \"Jane Doe\",\n  \"location\": \"Pune, India\",\n  \"headline\": \"Python Developer\",\n  \"total_experience_years\": 2.0\n}"
+        }
+      }
+    },
+    {
+      "name": "Profile - Change Password",
+      "request": {
+        "method": "PUT",
+        "header": [
+          { "key": "Content-Type", "value": "application/json" },
+          { "key": "Authorization", "value": "Bearer {{seeker_token}}" }
+        ],
+        "url": "{{base_url}}/api/v1/profile/password",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"current_password\": \"Password@123\",\n  \"new_password\": \"NewPass@456\",\n  \"confirm_password\": \"NewPass@456\"\n}"
+        }
+      }
+    },
+    {
+      "name": "Admin - List Users",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+        "url": "{{base_url}}/api/v1/admin/users?page=1&per_page=10"
+      }
+    },
+    {
+      "name": "Admin - User Stats",
+      "request": {
+        "method": "GET",
+        "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+        "url": "{{base_url}}/api/v1/admin/users/stats"
+      }
+    },
+    {
+      "name": "Admin - Deactivate User",
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+        "url": "{{base_url}}/api/v1/admin/users/2/deactivate"
+      }
+    },
+    {
+      "name": "Admin - Activate User",
+      "request": {
+        "method": "PATCH",
+        "header": [{ "key": "Authorization", "value": "Bearer {{admin_token}}" }],
+        "url": "{{base_url}}/api/v1/admin/users/2/activate"
+      }
+    }
+  ]
+}

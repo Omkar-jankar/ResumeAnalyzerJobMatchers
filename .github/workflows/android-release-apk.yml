@@ -1,0 +1,178 @@
+name: Android Signed Release APK & GitHub Release
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      release_version:
+        description: "Semantic version name (e.g. 1.0.0)"
+        required: false
+        default: "1.0.0"
+      webapp_production_url:
+        description: "Optional HTTPS hosted React URL (defaults to bundled local_assets if blank)"
+        required: false
+        default: ""
+
+permissions:
+  contents: write
+
+jobs:
+  build-signed-release-apk:
+    name: Build, Sign & Publish Release APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Validate Android signing GitHub Secrets
+        env:
+          HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+          HAS_STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD != '' }}
+          HAS_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS != '' }}
+          HAS_KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD != '' }}
+        run: |
+          missing=""
+          [ "$HAS_KEYSTORE" != "true" ] && missing="$missing ANDROID_KEYSTORE_BASE64"
+          [ "$HAS_STORE_PASS" != "true" ] && missing="$missing ANDROID_KEYSTORE_PASSWORD"
+          [ "$HAS_KEY_ALIAS" != "true" ] && missing="$missing ANDROID_KEY_ALIAS"
+          [ "$HAS_KEY_PASS" != "true" ] && missing="$missing ANDROID_KEY_PASSWORD"
+          if [ -n "$missing" ]; then
+            echo "::error::Missing required Android signing secrets:$missing"
+            echo "Configure ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, and ANDROID_KEY_PASSWORD under Repository Settings -> Secrets and variables -> Actions."
+            exit 1
+          fi
+
+      - name: Resolve Release Version Metadata
+        id: version
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            TAG="${GITHUB_REF#refs/tags/}"
+            VER_NAME="${TAG#v}"
+          else
+            VER_NAME="${{ github.event.inputs.release_version || '1.0.0' }}"
+            TAG="v${VER_NAME}"
+          fi
+          IFS='.' read -r MAJOR MINOR PATCH <<< "${VER_NAME%%-*}"
+          MAJOR=${MAJOR//[^0-9]/}; MAJOR=${MAJOR:-1}
+          MINOR=${MINOR//[^0-9]/}; MINOR=${MINOR:-0}
+          PATCH=${PATCH//[^0-9]/}; PATCH=${PATCH:-0}
+          VER_CODE=$(( MAJOR * 10000 + MINOR * 100 + PATCH ))
+          if [ "$VER_CODE" -le 0 ]; then
+            VER_CODE="${GITHUB_RUN_NUMBER:-1}"
+          fi
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version_name=${VER_NAME}" >> "$GITHUB_OUTPUT"
+          echo "version_code=${VER_CODE}" >> "$GITHUB_OUTPUT"
+
+      - name: Set up Node.js 20
+        uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: "npm"
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies (lockfile)
+        working-directory: frontend
+        run: npm ci
+
+      - name: Run frontend tests
+        working-directory: frontend
+        run: npm test
+
+      - name: Build React app and sync Android assets
+        run: npm --prefix frontend run sync-android-preview
+
+      - name: Set up Java JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: "temurin"
+          java-version: "17"
+          cache: "gradle"
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Decode and prepare temporary upload keystore
+        env:
+          KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          STORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          SRC_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASS: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          TEMP_JKS="${RUNNER_TEMP}/release-upload-key.jks"
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$TEMP_JKS"
+          chmod 600 "$TEMP_JKS"
+          if [ "$SRC_ALIAS" != "upload" ]; then
+            keytool -changealias \
+              -keystore "$TEMP_JKS" \
+              -storepass "$STORE_PASS" \
+              -alias "$SRC_ALIAS" \
+              -destalias "upload" \
+              -keypass "$KEY_PASS"
+          fi
+
+      - name: Ensure Gradle wrapper is executable
+        run: chmod +x gradlew
+
+      - name: Run Android unit tests
+        run: ./gradlew :app:testDebugUnitTest --no-daemon
+
+      - name: Build Signed Release APK
+        env:
+          KEYSTORE_PATH: ${{ runner.temp }}/release-upload-key.jks
+          STORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          PROD_URL: ${{ github.event.inputs.webapp_production_url || vars.WEBAPP_PRODUCTION_URL || '' }}
+        run: |
+          MODE_ARGS="-PWEBAPP_MODE=local_assets"
+          if [ -n "$PROD_URL" ]; then
+            MODE_ARGS="-PWEBAPP_MODE=production -PWEBAPP_PRODUCTION_URL=$PROD_URL"
+          fi
+          ./gradlew :app:assembleRelease --no-daemon \
+            -PAPP_VERSION_NAME="${{ steps.version.outputs.version_name }}" \
+            -PAPP_VERSION_CODE="${{ steps.version.outputs.version_code }}" \
+            $MODE_ARGS
+
+      - name: Verify Signed Release APK signature
+        run: |
+          RELEASE_APK="app/build/outputs/apk/release/app-release.apk"
+          test -f "$RELEASE_APK"
+          APKSIGNER=$(find "$ANDROID_HOME/build-tools" -name "apksigner" | sort -V | tail -n 1)
+          test -n "$APKSIGNER"
+          "$APKSIGNER" verify --print-certs "$RELEASE_APK"
+
+      - name: Remove temporary decoded keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/release-upload-key.jks"
+
+      - name: Upload Signed Release APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ResumeAnalyzer-signed-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 90
+
+      - name: Prepare named Release APK asset
+        if: startsWith(github.ref, 'refs/tags/v')
+        run: |
+          cp app/build/outputs/apk/release/app-release.apk \
+             "${RUNNER_TEMP}/ResumeAnalyzer-${{ steps.version.outputs.tag }}-release.apk"
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: "Resume Analyzer ${{ steps.version.outputs.tag }}"
+          generate_release_notes: true
+          body: |
+            ## Resume Analyzer and Job Matching System — ${{ steps.version.outputs.tag }}
+            - **Version Name:** `${{ steps.version.outputs.version_name }}`
+            - **Version Code:** `${{ steps.version.outputs.version_code }}`
+            - **Package ID:** `com.aistudio.resumeanalyzer.rajm01`
+            - **Signed APK:** Attached (`ResumeAnalyzer-${{ steps.version.outputs.tag }}-release.apk`)
+          files: ${{ runner.temp }}/ResumeAnalyzer-${{ steps.version.outputs.tag }}-release.apk

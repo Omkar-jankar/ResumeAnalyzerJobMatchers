@@ -1,0 +1,106 @@
+:root {
+  --ra-primary: #0d6efd;
+  --ra-primary-dark: #0a58ca;
+  --ra-surface: #ffffff;
+  --ra-bg: #f4f6f9;
+  --ra-border: #e2e8f0;
+  --ra-text: #0f172a;
+  --ra-muted: #64748b;
+  --ra-sidebar-width: 260px;
+}
+
+body {
+  background-color: var(--ra-bg);
+  color: var(--ra-text);
+  font-family: system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.ra-hero-banner {
+  background: linear-gradient(135deg, #0d6efd 0%, #084298 100%);
+  color: #ffffff;
+  border-radius: 1rem;
+}
+
+.ra-card {
+  background-color: var(--ra-surface);
+  border: 1px solid var(--ra-border);
+  border-radius: 0.75rem;
+  box-shadow: 0 1px 3px rgba(15, 23, 42, 0.05);
+}
+
+.ra-sidebar {
+  width: var(--ra-sidebar-width);
+  min-height: 100vh;
+  background-color: #ffffff;
+  border-right: 1px solid var(--ra-border);
+  flex-shrink: 0;
+}
+
+.ra-sidebar .nav-link {
+  color: #334155;
+  border-radius: 0.5rem;
+  padding: 0.65rem 0.9rem;
+  font-weight: 500;
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.ra-sidebar .nav-link:hover {
+  background-color: #f1f5f9;
+  color: var(--ra-primary);
+}
+
+.ra-sidebar .nav-link.active {
+  background-color: #e7f1ff;
+  color: var(--ra-primary-dark);
+  font-weight: 600;
+}
+
+.ra-topbar {
+  background-color: #ffffff;
+  border-bottom: 1px solid var(--ra-border);
+  min-height: 64px;
+}
+
+.ra-auth-wrapper {
+  min-height: calc(100vh - 130px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2rem 1rem;
+}
+
+.ra-auth-card {
+  width: 100%;
+  max-width: 460px;
+}
+
+.ra-stat-icon {
+  width: 48px;
+  height: 48px;
+  border-radius: 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.35rem;
+}
+
+.ra-table th {
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--ra-muted);
+  font-weight: 600;
+  background-color: #f8fafc;
+}
+
+@media (max-width: 991.98px) {
+  .ra-sidebar {
+    min-height: auto;
+    width: 100%;
+    border-right: 0;
+  }
+}
