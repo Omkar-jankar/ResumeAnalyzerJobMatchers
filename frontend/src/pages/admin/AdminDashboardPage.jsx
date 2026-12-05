@@ -26,7 +26,7 @@ function AdminDashboardPage() {
     try {
       const [statsRes, usersRes, jobsRes, appsRes] = await Promise.all([
         getUserStatistics(),
-        listUsers({ page: 1, perPage: 5 }),
+        listUsers({ page: 1, perPage: 8 }),
         adminListJobs({ page: 1, perPage: 1 }).catch(() => null),
         adminListApplications({ page: 1, perPage: 1 }).catch(() => null),
       ]);
@@ -52,23 +52,38 @@ function AdminDashboardPage() {
     return <LoadingSpinner label="Loading admin dashboard..." />;
   }
 
+  const totalUsers = stats?.total_users ?? 0;
+  const activeUsers = stats?.active_users ?? 0;
+  const inactiveUsers = stats?.inactive_users ?? 0;
+  const seekerCount = stats?.roles?.JobSeeker ?? 0;
+  const adminCount = stats?.roles?.Admin ?? 0;
+
+  const activePct = totalUsers > 0 ? Math.round((activeUsers / totalUsers) * 100) : 0;
+  const seekerPct = totalUsers > 0 ? Math.round((seekerCount / totalUsers) * 100) : 0;
+
   return (
     <div className="d-flex flex-column gap-4">
       <div className="d-flex flex-wrap justify-content-between align-items-center gap-2">
         <div>
           <h1 className="h3 fw-bold mb-1">Admin Dashboard</h1>
           <p className="text-muted mb-0">
-            Live user statistics and account oversight from ResumeAnalyzerDB.
+            Live platform metrics, user distribution, job postings, and candidate oversight.
           </p>
         </div>
-        <button
-          type="button"
-          className="btn btn-outline-primary btn-sm"
-          onClick={loadAdminOverview}
-        >
-          <i className="bi bi-arrow-clockwise me-1" aria-hidden="true" />
-          Refresh Stats
-        </button>
+        <div className="d-flex gap-2">
+          <Link to="/admin/jobs/new" className="btn btn-primary btn-sm">
+            <i className="bi bi-plus-circle me-1" aria-hidden="true" />
+            Create Job
+          </Link>
+          <button
+            type="button"
+            className="btn btn-outline-primary btn-sm"
+            onClick={loadAdminOverview}
+          >
+            <i className="bi bi-arrow-clockwise me-1" aria-hidden="true" />
+            Refresh Stats
+          </button>
+        </div>
       </div>
 
       <AlertBanner
@@ -77,11 +92,12 @@ function AdminDashboardPage() {
         onDismiss={() => setErrorMsg('')}
       />
 
+      {/* Horizontal KPI Cards Row (4 columns on desktop) */}
       <div className="row g-3">
         <div className="col-12 col-sm-6 col-xl-3">
           <StatCard
             title="Total Users"
-            value={stats?.total_users ?? 0}
+            value={totalUsers}
             subtitle="All registered accounts"
             icon="bi-people"
             variant="primary"
@@ -90,7 +106,7 @@ function AdminDashboardPage() {
         <div className="col-12 col-sm-6 col-xl-3">
           <StatCard
             title="Active Users"
-            value={stats?.active_users ?? 0}
+            value={activeUsers}
             subtitle="Accounts enabled for login"
             icon="bi-person-check"
             variant="success"
@@ -99,7 +115,7 @@ function AdminDashboardPage() {
         <div className="col-12 col-sm-6 col-xl-3">
           <StatCard
             title="Inactive Users"
-            value={stats?.inactive_users ?? 0}
+            value={inactiveUsers}
             subtitle="Deactivated accounts"
             icon="bi-person-slash"
             variant="secondary"
@@ -108,41 +124,81 @@ function AdminDashboardPage() {
         <div className="col-12 col-sm-6 col-xl-3">
           <StatCard
             title="Job Seekers"
-            value={stats?.roles?.JobSeeker ?? 0}
-            subtitle={`Admins: ${stats?.roles?.Admin ?? 0}`}
+            value={seekerCount}
+            subtitle={`Admins: ${adminCount}`}
             icon="bi-briefcase"
             variant="info"
           />
         </div>
       </div>
 
-      {/* Recruitment & Jobs Quick Actions */}
-      <div className="ra-card p-4">
-        <div className="d-flex flex-wrap justify-content-between align-items-center gap-3">
-          <div>
-            <h2 className="h5 fw-semibold mb-1">Jobs &amp; Applications Oversight</h2>
-            <p className="text-muted small mb-0">
-              Currently tracking <strong>{recruitmentStats.totalJobs}</strong> job posting(s)
-              and <strong>{recruitmentStats.totalApplications}</strong> submitted application(s).
-            </p>
+      {/* Multi-Column Analytics & Recruitment Actions */}
+      <div className="row g-4">
+        <div className="col-12 col-xl-7">
+          <div className="ra-card p-4 h-100">
+            <h2 className="h5 fw-semibold mb-3">Account &amp; Role Distribution</h2>
+            <div className="d-flex flex-column gap-4">
+              <div>
+                <div className="d-flex justify-content-between small mb-1">
+                  <span className="fw-medium">Active vs Inactive Accounts</span>
+                  <span className="fw-bold ra-tabular-nums">
+                    {activeUsers} Active / {inactiveUsers} Inactive ({activePct}%)
+                  </span>
+                </div>
+                <div className="ra-chart-track">
+                  <div
+                    className="ra-chart-fill bg-success"
+                    style={{ width: `${activePct}%` }}
+                  />
+                </div>
+              </div>
+
+              <div>
+                <div className="d-flex justify-content-between small mb-1">
+                  <span className="fw-medium">Job Seekers vs Administrators</span>
+                  <span className="fw-bold ra-tabular-nums">
+                    {seekerCount} Seekers / {adminCount} Admins ({seekerPct}%)
+                  </span>
+                </div>
+                <div className="ra-chart-track">
+                  <div
+                    className="ra-chart-fill bg-primary"
+                    style={{ width: `${seekerPct}%` }}
+                  />
+                </div>
+              </div>
+            </div>
           </div>
-          <div className="d-flex flex-wrap gap-2">
-            <Link to="/admin/jobs" className="btn btn-outline-primary btn-sm">
-              <i className="bi bi-briefcase me-1" aria-hidden="true" />
-              Manage Jobs ({recruitmentStats.totalJobs})
-            </Link>
-            <Link to="/admin/jobs/new" className="btn btn-primary btn-sm">
-              <i className="bi bi-plus-circle me-1" aria-hidden="true" />
-              Create Job
-            </Link>
-            <Link to="/admin/applications" className="btn btn-outline-secondary btn-sm">
-              <i className="bi bi-inbox me-1" aria-hidden="true" />
-              Review Applications ({recruitmentStats.totalApplications})
-            </Link>
+        </div>
+
+        <div className="col-12 col-xl-5">
+          <div className="ra-card p-4 h-100 d-flex flex-column justify-content-between">
+            <div>
+              <h2 className="h5 fw-semibold mb-2">Jobs &amp; Applications Oversight</h2>
+              <p className="text-muted small mb-3">
+                Currently tracking <strong>{recruitmentStats.totalJobs}</strong> job posting(s)
+                and <strong>{recruitmentStats.totalApplications}</strong> submitted application(s).
+              </p>
+            </div>
+            <div className="d-flex flex-wrap gap-2">
+              <Link to="/admin/jobs" className="btn btn-outline-primary btn-sm">
+                <i className="bi bi-briefcase me-1" aria-hidden="true" />
+                Manage Jobs ({recruitmentStats.totalJobs})
+              </Link>
+              <Link to="/admin/jobs/new" className="btn btn-primary btn-sm">
+                <i className="bi bi-plus-circle me-1" aria-hidden="true" />
+                Create Job
+              </Link>
+              <Link to="/admin/applications" className="btn btn-outline-secondary btn-sm">
+                <i className="bi bi-inbox me-1" aria-hidden="true" />
+                Review Applications ({recruitmentStats.totalApplications})
+              </Link>
+            </div>
           </div>
         </div>
       </div>
 
+      {/* Full-Width Recent Registered Users Table */}
       <div className="ra-card p-4">
         <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
           <h2 className="h5 fw-semibold mb-0">Recent Registered Users</h2>
@@ -175,7 +231,7 @@ function AdminDashboardPage() {
               <tbody>
                 {recentUsers.map((u) => (
                   <tr key={u.user_id}>
-                    <td className="fw-semibold">#{u.user_id}</td>
+                    <td className="fw-semibold ra-tabular-nums">#{u.user_id}</td>
                     <td>{u.full_name}</td>
                     <td>{u.email}</td>
                     <td>{u.profile?.mobile_number || u.profile?.phone || '—'}</td>

@@ -11,6 +11,12 @@ import { getAnalysisHistory, listResumes } from '../../services/resumeService';
 import { parseApiError } from '../../utils/errorParser';
 import { calculateProfileCompletion, formatDateTime } from '../../utils/formatters';
 
+function getScoreColorClass(score) {
+  if (score >= 75) return 'bg-success';
+  if (score >= 50) return 'bg-primary';
+  return 'bg-warning';
+}
+
 function UserDashboardPage() {
   const { user, setUser } = useAuth();
   const [account, setAccount] = useState(null);
@@ -39,9 +45,9 @@ function UserDashboardPage() {
             getOwnProfile(),
             getAccountDetails(),
             listResumes({ page: 1, perPage: 5 }),
-            getAnalysisHistory({ page: 1, perPage: 3 }),
-            getJobRecommendations({ page: 1, perPage: 3 }).catch(() => null),
-            listMyApplications({ page: 1, perPage: 3 }).catch(() => null),
+            getAnalysisHistory({ page: 1, perPage: 5 }),
+            getJobRecommendations({ page: 1, perPage: 5 }).catch(() => null),
+            listMyApplications({ page: 1, perPage: 5 }).catch(() => null),
           ]);
         if (!active) return;
         if (profileRes?.data) setUser(profileRes.data);
@@ -84,6 +90,10 @@ function UserDashboardPage() {
   const completion = calculateProfileCompletion(user);
   const primary = resumesSummary.primaryResume;
   const primaryScore = primary?.analysis_summary?.resume_score;
+  const ringRadius = 34;
+  const ringCircumference = 2 * Math.PI * ringRadius;
+  const ringOffset =
+    ringCircumference - (completion.percent / 100) * ringCircumference;
 
   return (
     <div className="d-flex flex-column gap-4">
@@ -93,10 +103,16 @@ function UserDashboardPage() {
             Welcome back, {user?.full_name || 'Job Seeker'}
           </h1>
           <p className="text-muted mb-0">
-            Manage your profile, upload resumes for skills analysis, and track completeness scores.
+            Manage your profile, analyze resume completeness, inspect job compatibility scores, and track applications.
           </p>
         </div>
-        {account && <StatusBadge isActive={account.is_active} />}
+        <div className="d-flex align-items-center gap-2">
+          {account && <StatusBadge isActive={account.is_active} />}
+          <Link to="/resumes/upload" className="btn btn-primary btn-sm">
+            <i className="bi bi-cloud-arrow-up me-1" aria-hidden="true" />
+            Upload Resume
+          </Link>
+        </div>
       </div>
 
       <AlertBanner
@@ -105,7 +121,7 @@ function UserDashboardPage() {
         onDismiss={() => setErrorMsg('')}
       />
 
-      {/* KPI Row */}
+      {/* Horizontal KPI Cards Row (4 columns on desktop) */}
       <div className="row g-3">
         <div className="col-12 col-sm-6 col-xl-3">
           <StatCard
@@ -163,28 +179,220 @@ function UserDashboardPage() {
         </div>
       </div>
 
-      {/* Profile Completion + Recent Activity */}
+      {/* Main Desktop Multi-Column Workspace */}
       <div className="row g-4">
-        <div className="col-12 col-lg-7">
-          <div className="ra-card p-4 h-100">
-            <div className="d-flex justify-content-between align-items-center mb-3">
-              <h2 className="h5 fw-semibold mb-0">Profile Completion</h2>
-              <span className="fw-bold text-primary">{completion.percent}%</span>
+        {/* Left 8-Column Analytics & Job Recommendations Table */}
+        <div className="col-12 col-xl-8 d-flex flex-column gap-4">
+          <div className="ra-card p-4">
+            <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+              <div>
+                <h2 className="h5 fw-semibold mb-0">Top Job Match Compatibility</h2>
+                <p className="text-muted small mb-0">
+                  Ranked compatibility against active jobs ({jobSummary.totalMatches} scored)
+                </p>
+              </div>
+              <div className="d-flex gap-2">
+                <Link to="/recommended-jobs" className="btn btn-primary btn-sm">
+                  View All Recommendations
+                </Link>
+                <Link to="/jobs" className="btn btn-outline-secondary btn-sm">
+                  Browse Jobs
+                </Link>
+              </div>
             </div>
-            <div className="progress mb-3" style={{ height: '10px' }}>
-              <div
-                className="progress-bar"
-                role="progressbar"
-                style={{ width: `${completion.percent}%` }}
-                aria-valuenow={completion.percent}
-                aria-valuemin="0"
-                aria-valuemax="100"
-              />
+
+            {jobSummary.topRecommendations.length > 0 ? (
+              <div className="table-responsive">
+                <table className="table table-hover align-middle ra-table mb-0">
+                  <thead>
+                    <tr>
+                      <th>Role &amp; Company</th>
+                      <th>Work Mode</th>
+                      <th style={{ minWidth: '180px' }}>Match Score</th>
+                      <th className="text-end">Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {jobSummary.topRecommendations.map((rec) => {
+                      const pct = Math.round(rec.match?.overall_match_percent || 0);
+                      return (
+                        <tr key={rec.job.job_id}>
+                          <td>
+                            <div className="fw-semibold text-dark">{rec.job.title}</div>
+                            <div className="small text-muted">
+                              {rec.job.company_name} &middot; {rec.job.location}
+                            </div>
+                          </td>
+                          <td>
+                            <span className="badge text-bg-light border text-dark">
+                              {rec.job.work_mode || 'On-site'}
+                            </span>
+                          </td>
+                          <td>
+                            <div className="d-flex align-items-center gap-2">
+                              <div className="ra-chart-track flex-grow-1">
+                                <div
+                                  className={`ra-chart-fill ${getScoreColorClass(pct)}`}
+                                  style={{ width: `${pct}%` }}
+                                />
+                              </div>
+                              <span className="fw-bold small ra-tabular-nums">{pct}%</span>
+                            </div>
+                          </td>
+                          <td className="text-end">
+                            <div className="btn-group btn-group-sm">
+                              <Link
+                                to={`/jobs/${rec.job.job_id}/match`}
+                                className="btn btn-outline-primary"
+                              >
+                                Match
+                              </Link>
+                              <Link
+                                to={`/jobs/${rec.job.job_id}/skill-gap`}
+                                className="btn btn-outline-secondary"
+                              >
+                                Skill Gap
+                              </Link>
+                            </div>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            ) : (
+              <div className="p-4 bg-light rounded-3 border text-center">
+                <p className="text-muted small mb-3">
+                  {jobSummary.hasResumeForMatch
+                    ? 'No active published jobs matched yet. Browse available openings to calculate scores.'
+                    : 'Upload and analyze a resume to unlock personalized job compatibility scores and skill gap reports.'}
+                </p>
+                <div className="d-flex flex-wrap justify-content-center gap-2">
+                  {!primary && (
+                    <Link to="/resumes/upload" className="btn btn-primary btn-sm">
+                      Upload Your Resume
+                    </Link>
+                  )}
+                  <Link to="/jobs" className="btn btn-outline-primary btn-sm">
+                    Browse Active Jobs
+                  </Link>
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* Resume Score History Chart Card */}
+          <div className="ra-card p-4">
+            <div className="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+              <div>
+                <h2 className="h5 fw-semibold mb-0">Resume Analysis &amp; Score Trend</h2>
+                <p className="text-muted small mb-0">
+                  {primary
+                    ? `Primary resume: ${primary.original_file_name}`
+                    : 'Upload a PDF or DOCX resume to track score improvements'}
+                </p>
+              </div>
+              {primary && (
+                <div className="d-flex gap-2">
+                  <Link
+                    to={`/resumes/${primary.resume_id}/analysis`}
+                    className="btn btn-outline-primary btn-sm"
+                  >
+                    Full Analysis
+                  </Link>
+                  <Link
+                    to={`/resumes/${primary.resume_id}/review`}
+                    className="btn btn-outline-secondary btn-sm"
+                  >
+                    Review &amp; Edit
+                  </Link>
+                </div>
+              )}
             </div>
+
+            {resumesSummary.latestHistory.length > 0 ? (
+              <div className="d-flex flex-column gap-3">
+                {resumesSummary.latestHistory.map((item) => {
+                  const score = Math.round(item.resume_score || 0);
+                  return (
+                    <div key={item.history_id}>
+                      <div className="d-flex justify-content-between small mb-1">
+                        <span className="fw-medium text-truncate me-2">
+                          {item.resume_file_name || `Resume #${item.resume_id}`}
+                          <span className="text-muted fw-normal ms-2">
+                            ({item.skills_count} skills &middot; {formatDateTime(item.recorded_at)})
+                          </span>
+                        </span>
+                        <span className="fw-bold ra-tabular-nums">{score}/100</span>
+                      </div>
+                      <div className="ra-chart-track">
+                        <div
+                          className={`ra-chart-fill ${getScoreColorClass(score)}`}
+                          style={{ width: `${Math.min(100, Math.max(0, score))}%` }}
+                        />
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-muted small mb-0">
+                No resume analysis history recorded yet. Upload a resume to generate your first score breakdown.
+              </p>
+            )}
+          </div>
+        </div>
+
+        {/* Right 4-Column Profile & Activity Sidebar */}
+        <div className="col-12 col-xl-4 d-flex flex-column gap-4">
+          <div className="ra-card p-4">
+            <div className="d-flex align-items-center gap-3 mb-3">
+              <svg width="84" height="84" viewBox="0 0 84 84" aria-hidden="true">
+                <circle
+                  cx="42"
+                  cy="42"
+                  r={ringRadius}
+                  fill="none"
+                  stroke="#e2e8f0"
+                  strokeWidth="8"
+                />
+                <circle
+                  cx="42"
+                  cy="42"
+                  r={ringRadius}
+                  fill="none"
+                  stroke="#0d6efd"
+                  strokeWidth="8"
+                  strokeLinecap="round"
+                  strokeDasharray={ringCircumference}
+                  strokeDashoffset={ringOffset}
+                  transform="rotate(-90 42 42)"
+                />
+                <text
+                  x="42"
+                  y="46"
+                  textAnchor="middle"
+                  fontSize="15"
+                  fontWeight="700"
+                  fill="#0f172a"
+                >
+                  {completion.percent}%
+                </text>
+              </svg>
+              <div>
+                <h2 className="h5 fw-semibold mb-1">Profile Completion</h2>
+                <div className="small text-muted">
+                  {completion.missingFields.length === 0
+                    ? 'Profile complete and ready'
+                    : `${completion.missingFields.length} field(s) remaining`}
+                </div>
+              </div>
+            </div>
+
             {completion.missingFields.length > 0 ? (
               <p className="text-muted small mb-3">
-                Complete these fields to keep your candidate profile ready:{' '}
-                <strong>{completion.missingFields.join(', ')}</strong>.
+                Missing: <strong>{completion.missingFields.join(', ')}</strong>
               </p>
             ) : (
               <p className="text-success small mb-3">
@@ -192,15 +400,13 @@ function UserDashboardPage() {
                 Your profile details are complete.
               </p>
             )}
-            <Link to="/profile" className="btn btn-primary btn-sm">
+            <Link to="/profile" className="btn btn-primary btn-sm w-100">
               <i className="bi bi-pencil-square me-1" aria-hidden="true" />
               Update My Profile
             </Link>
           </div>
-        </div>
 
-        <div className="col-12 col-lg-5">
-          <div className="ra-card p-4 h-100">
+          <div className="ra-card p-4">
             <h2 className="h5 fw-semibold mb-3">Recent Account Activity</h2>
             <ul className="list-group list-group-flush small">
               <li className="list-group-item px-0 d-flex justify-content-between">
@@ -212,173 +418,36 @@ function UserDashboardPage() {
                 <span className="fw-medium">{formatDateTime(account?.last_login_at)}</span>
               </li>
               <li className="list-group-item px-0 d-flex justify-content-between">
-                <span className="text-muted">Profile Last Updated</span>
+                <span className="text-muted">Profile Updated</span>
                 <span className="fw-medium">
                   {formatDateTime(user?.profile?.updated_at)}
                 </span>
               </li>
-              {resumesSummary.latestHistory[0] && (
-                <li className="list-group-item px-0 d-flex justify-content-between">
-                  <span className="text-muted">Latest Resume Analysis</span>
-                  <span className="fw-medium">
-                    {formatDateTime(resumesSummary.latestHistory[0].recorded_at)}
-                  </span>
-                </li>
-              )}
+              <li className="list-group-item px-0 d-flex justify-content-between">
+                <span className="text-muted">My Applications</span>
+                <Link to="/applications" className="fw-semibold text-decoration-none">
+                  {jobSummary.totalApplications} tracked
+                </Link>
+              </li>
             </ul>
           </div>
-        </div>
-      </div>
 
-      {/* Resume Analysis & Job Matching Summary */}
-      <div className="row g-4">
-        <div className="col-12 col-lg-6">
-          <div className="ra-card p-4 h-100">
-            <div className="d-flex justify-content-between align-items-center mb-2">
-              <h2 className="h5 fw-semibold mb-0">Resume Analysis Summary</h2>
-              {primary && (
-                <span className="badge text-bg-primary">
-                  Score: {Math.round(primaryScore || 0)}/100
-                </span>
-              )}
+          <div className="ra-card p-4">
+            <h2 className="h5 fw-semibold mb-3">Quick Actions</h2>
+            <div className="d-grid gap-2">
+              <Link to="/resumes/upload" className="btn btn-outline-primary text-start">
+                <i className="bi bi-cloud-arrow-up me-2" aria-hidden="true" />
+                Upload PDF / DOCX Resume
+              </Link>
+              <Link to="/recommended-jobs" className="btn btn-outline-secondary text-start">
+                <i className="bi bi-stars me-2" aria-hidden="true" />
+                Explore Matched Jobs
+              </Link>
+              <Link to="/settings" className="btn btn-outline-secondary text-start">
+                <i className="bi bi-key me-2" aria-hidden="true" />
+                Account &amp; Password Settings
+              </Link>
             </div>
-            {primary ? (
-              <>
-                <p className="text-muted small mb-3">
-                  Primary resume <strong>{primary.original_file_name}</strong> has{' '}
-                  <strong>{primary.analysis_summary?.skills_count || 0}</strong> extracted
-                  skills. Review extracted details or upload an updated version anytime.
-                </p>
-                <div className="d-flex flex-wrap gap-2">
-                  <Link
-                    to={`/resumes/${primary.resume_id}/analysis`}
-                    className="btn btn-primary btn-sm"
-                  >
-                    View Analysis
-                  </Link>
-                  <Link
-                    to={`/resumes/${primary.resume_id}/review`}
-                    className="btn btn-outline-primary btn-sm"
-                  >
-                    Review &amp; Edit
-                  </Link>
-                </div>
-              </>
-            ) : (
-              <>
-                <p className="text-muted small mb-3">
-                  Upload a PDF or DOCX resume to extract skills, education, work
-                  experience, projects, and receive completeness suggestions.
-                </p>
-                <Link to="/resumes/upload" className="btn btn-primary btn-sm">
-                  Upload Your Resume
-                </Link>
-              </>
-            )}
-          </div>
-        </div>
-
-        <div className="col-12 col-lg-6">
-          <div className="ra-card p-4 h-100">
-            <div className="d-flex justify-content-between align-items-center mb-2">
-              <h2 className="h5 fw-semibold mb-0">Job Matching Summary</h2>
-              <span className="badge text-bg-success">
-                {jobSummary.totalMatches} Role(s) Scored
-              </span>
-            </div>
-            {jobSummary.topRecommendations.length > 0 ? (
-              <>
-                <p className="text-muted small mb-2">
-                  Top matched opening:{' '}
-                  <strong className="text-dark">
-                    {jobSummary.topRecommendations[0].job.title}
-                  </strong>{' '}
-                  at {jobSummary.topRecommendations[0].job.company_name} (
-                  <strong>
-                    {Math.round(
-                      jobSummary.topRecommendations[0].match.overall_match_percent
-                    )}
-                    %
-                  </strong>{' '}
-                  match).
-                </p>
-                <div className="d-flex flex-wrap gap-2 mt-3">
-                  <Link to="/recommended-jobs" className="btn btn-primary btn-sm">
-                    View Recommendations
-                  </Link>
-                  <Link to="/jobs" className="btn btn-outline-primary btn-sm">
-                    Browse All Jobs
-                  </Link>
-                  <Link to="/applications" className="btn btn-outline-secondary btn-sm">
-                    My Applications ({jobSummary.totalApplications})
-                  </Link>
-                </div>
-              </>
-            ) : (
-              <>
-                <p className="text-muted small mb-3">
-                  {jobSummary.hasResumeForMatch
-                    ? 'No active published jobs matched yet. Browse available openings.'
-                    : 'Upload and analyze a resume to unlock personalized job compatibility scores and skill gap reports.'}
-                </p>
-                <div className="d-flex flex-wrap gap-2">
-                  <Link to="/jobs" className="btn btn-primary btn-sm">
-                    Browse Active Jobs
-                  </Link>
-                  <Link to="/recommended-jobs" className="btn btn-outline-primary btn-sm">
-                    Recommended Jobs
-                  </Link>
-                </div>
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-
-      <div className="ra-card p-4">
-        <h2 className="h5 fw-semibold mb-3">Quick Actions</h2>
-        <div className="row g-3">
-          <div className="col-12 col-md-4">
-            <Link
-              to="/resumes/upload"
-              className="btn btn-outline-secondary w-100 text-start p-3 h-100"
-            >
-              <div className="fw-semibold text-dark">
-                <i className="bi bi-cloud-arrow-up text-primary me-2" aria-hidden="true" />
-                Upload Resume
-              </div>
-              <div className="small text-muted mt-1">
-                Upload PDF or DOCX for automated parsing and skills analysis
-              </div>
-            </Link>
-          </div>
-          <div className="col-12 col-md-4">
-            <Link
-              to="/profile"
-              className="btn btn-outline-secondary w-100 text-start p-3 h-100"
-            >
-              <div className="fw-semibold text-dark">
-                <i className="bi bi-person-lines-fill text-primary me-2" aria-hidden="true" />
-                Edit Profile
-              </div>
-              <div className="small text-muted mt-1">
-                Update headline, location, experience, and contact info
-              </div>
-            </Link>
-          </div>
-          <div className="col-12 col-md-4">
-            <Link
-              to="/settings"
-              className="btn btn-outline-secondary w-100 text-start p-3 h-100"
-            >
-              <div className="fw-semibold text-dark">
-                <i className="bi bi-key text-primary me-2" aria-hidden="true" />
-                Change Password
-              </div>
-              <div className="small text-muted mt-1">
-                Update your account password and mobile number
-              </div>
-            </Link>
           </div>
         </div>
       </div>
